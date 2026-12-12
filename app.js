@@ -175,7 +175,9 @@ function normalizeOrder(raw) {
 }
 
 function censorName(name) {
-  return String(name || "").trim() || "Unknown";
+  const s = String(name || "").trim();
+  if (!s) return "**";
+  return "*".repeat(Math.max(s.length - 2, 1)) + s.slice(-2);
 }
 
 // --- Shared SVG helpers ---

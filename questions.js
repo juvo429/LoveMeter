@@ -14,7 +14,7 @@ window.LOVEMETER_QUESTIONS = [
   "Can you accept it if your partner looks through your photos or chats without telling you?",
   "Can men and women be just friends?",
   "Would you be fine if your partner kept gifts from their ex?",
-  "If you felt like the relationship was unequal would you break up with your partner?",
+  "If you felt like the relationship was unequal effort-wise would you break up with your partner?",
   "Are anniversary and birthday celebrations a must?",
   "If a close friend borrowed money from you, would you tell your partner?",
   "Do you believe in love at first sight?",

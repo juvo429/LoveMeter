@@ -309,9 +309,7 @@ function subscribeToScoreboard() {
     });
     rows.sort((a, b) => a.count - b.count || (a.ts || 0) - (b.ts || 0));
     client.scoreboardRows = rows;
-    if (client.room?.status === "complete") {
-      renderScoreboardOnly();
-    }
+    renderScoreboardOnly();
   });
 }
 
@@ -597,6 +595,24 @@ async function submitScoreboardChoice() {
   }
 }
 
+async function undoScoreboardChoice() {
+  if (!db || !client.roomCode || !client.room || !client.scoreSent) return;
+  const entryId = `${client.roomCode}_r${client.room.round || 1}`;
+  try {
+    // Clear the shared opt-in first so both players see that the score is no longer approved.
+    await runTransaction(ref(db, `rooms/${client.roomCode}/scoreboardSubmitted`), () => false);
+    await remove(ref(db, `scoreboard/${entryId}`));
+    client.scoreSent = false;
+    client.scoreChoice = null;
+    if (client.room) client.room.scoreboardSubmitted = false;
+    renderCompletionOptInOnly();
+  } catch (err) {
+    console.error("Failed to undo scoreboard submission:", err);
+    const status = document.getElementById("scoreboard-optin-status");
+    if (status) status.textContent = "Could not undo right now. Please try again.";
+  }
+}
+
 async function playAgain() {
   if (!db || !client.roomCode) return;
   const roomRef = ref(db, `rooms/${client.roomCode}`);
@@ -679,6 +695,7 @@ function updateHomeButtons() {
 function renderHome() {
   client.renderedView = "home";
   stopInfoTimer();
+  subscribeToScoreboard();
   appEl.innerHTML = `
     <main class="screen screen--home">
       ${renderBrand("home")}
@@ -694,6 +711,13 @@ function renderHome() {
         </div>
         <p id="home-error" class="error-msg" ${client.homeError ? "" : "hidden"}>${escapeHtml(client.homeError)}</p>
       </div>
+      <section class="scoreboard-box scoreboard-box--home" aria-labelledby="home-scoreboard-title">
+        <h3 id="home-scoreboard-title">LoveMeter Scoreboard</h3>
+        <p class="scoreboard-home-hint">Scroll down to see the couples who made it!</p>
+        <div id="home-scoreboard-list" class="scoreboard-list">
+          ${buildHomeScoreboardRowsHtml()}
+        </div>
+      </section>
       <img class="mascot mascot--home" src="mascot.png" alt="Hand-drawn creature making a heart with its hands">
     </main>
   `;
@@ -1011,6 +1035,17 @@ function renderReveal(room) {
   });
 }
 
+function buildHomeScoreboardRowsHtml() {
+  const rows = [...client.scoreboardRows];
+  if (rows.length === 0) {
+    return `<div class="score-row"><span>No scores recorded yet</span><strong>Be the first!</strong></div>`;
+  }
+  return rows.map((r, i) => {
+    const label = `${i + 1}. ${censorName(r.a)} & ${censorName(r.b)}`;
+    return `<div class="score-row"><span>${escapeHtml(label)}</span><strong>${r.count} questions</strong></div>`;
+  }).join("");
+}
+
 function buildScoreboardRowsHtml(room) {
   const currentId = `${room.code}_r${room.round || 1}`;
   const rows = [...client.scoreboardRows];
@@ -1029,16 +1064,17 @@ function buildScoreboardRowsHtml(room) {
 }
 
 function renderScoreboardOnly() {
+  const homeEl = document.getElementById("home-scoreboard-list");
+  if (homeEl) homeEl.innerHTML = buildHomeScoreboardRowsHtml();
   const el = document.getElementById("scoreboard-list");
-  if (el && client.room) {
-    el.innerHTML = buildScoreboardRowsHtml(client.room);
-  }
+  if (el && client.room) el.innerHTML = buildScoreboardRowsHtml(client.room);
 }
 
 function renderCompletionOptInOnly() {
   const yesBtn = document.getElementById("btn-sb-yes");
   const noBtn = document.getElementById("btn-sb-no");
   const confirmBtn = document.getElementById("btn-sb-confirm");
+  const undoBtn = document.getElementById("btn-sb-undo");
   if (!yesBtn || !noBtn || !confirmBtn) return;
 
   const yes = client.scoreChoice === "yes";
@@ -1050,6 +1086,9 @@ function renderCompletionOptInOnly() {
   confirmBtn.disabled = !ready;
   confirmBtn.classList.toggle("is-ready", ready || client.scoreSent);
   confirmBtn.textContent = client.scoreSent ? "Confirmed! ✓" : "Confirm";
+  if (undoBtn) undoBtn.hidden = !(client.scoreSent && client.scoreChoice === "yes");
+  yesBtn.disabled = client.scoreSent;
+  noBtn.disabled = client.scoreSent;
 }
 
 function renderCompletion(room) {
@@ -1064,6 +1103,10 @@ function renderCompletion(room) {
   } else if (room.scoreboardSubmitted && !client.scoreSent) {
     client.scoreChoice = "yes";
     client.scoreSent = true;
+  } else if (!room.scoreboardSubmitted && client.scoreSent && client.scoreChoice === "yes") {
+    // Keep both partners' completion screens in sync when either partner undoes the opt-in.
+    client.scoreChoice = null;
+    client.scoreSent = false;
   }
 
   const p1Name = room.players?.p1?.name || "Player 1";
@@ -1073,6 +1116,23 @@ function renderCompletion(room) {
   const disagreed = history.filter((h) => !h.matched);
   const metInMiddle = (room.step || 0) >= MIDDLE_INDEX;
   const totalQ = history.length || room.questionNum || 0;
+  const questionOrder = normalizeOrder(room.questionOrder);
+  const ranOutOfQuestions = questionOrder.length > 0 && history.length >= questionOrder.length;
+
+  // Show the full-screen joke only after every question in this game's deck has been used.
+  // Reaching the middle heart before exhausting the deck still shows the normal results.
+  if (ranOutOfQuestions) {
+    client.renderedView = `question-deck-exhausted-${roundKey}`;
+    appEl.innerHTML = `
+      <main class="screen screen--question-exhausted">
+        <div class="question-exhausted__shade" aria-hidden="true"></div>
+        <h1 class="question-exhausted__message">Just break up atp</h1>
+        <button id="btn-exhausted-home" class="question-exhausted__home" type="button">Back to home</button>
+      </main>
+    `;
+    document.getElementById("btn-exhausted-home").addEventListener("click", () => leaveRoomToHome());
+    return;
+  }
 
   client.renderedView = `complete-${roundKey}`;
   appEl.innerHTML = `
@@ -1125,6 +1185,8 @@ function renderCompletion(room) {
                   ${client.scoreSent ? "Confirmed! ✓" : "Confirm"}
                 </button>
               </div>
+              <button id="btn-sb-undo" class="btn-undo" type="button" ${client.scoreSent ? "" : "hidden"}>Undo — I need to ask my partner</button>
+              <p id="scoreboard-optin-status" class="scoreboard-optin-status" aria-live="polite">${client.scoreSent ? "Your score is on the scoreboard. You can undo this if you confirmed by mistake." : "Only confirm when both partners agree to share the score."}</p>
             </div>
           `
           : ""
@@ -1157,6 +1219,9 @@ function renderCompletion(room) {
     });
     document.getElementById("btn-sb-confirm").addEventListener("click", () => {
       submitScoreboardChoice();
+    });
+    document.getElementById("btn-sb-undo").addEventListener("click", () => {
+      undoScoreboardChoice();
     });
   }
 

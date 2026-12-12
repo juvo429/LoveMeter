@@ -23,6 +23,12 @@ const QUESTIONS = Array.isArray(window.LOVEMETER_QUESTIONS)
   ? window.LOVEMETER_QUESTIONS.map((q) => String(q).trim()).filter(Boolean)
   : [];
 
+const EXCLUSIVE_GROUPS = Array.isArray(window.LOVEMETER_EXCLUSIVE_GROUPS)
+  ? window.LOVEMETER_EXCLUSIVE_GROUPS.map((group) =>
+      Array.isArray(group) ? group.map((q) => String(q).trim()).filter(Boolean) : []
+    ).filter((group) => group.length > 1)
+  : [];
+
 // --- Firebase initialization ---
 function isFirebaseConfigured() {
   const cfg = window.FIREBASE_CONFIG;
@@ -127,8 +133,22 @@ function generateRoomCode() {
   return code;
 }
 
-function buildQuestionOrder(count) {
-  const arr = Array.from({ length: count }, (_, i) => i);
+function buildQuestionOrder() {
+  const excluded = new Set();
+  for (const group of EXCLUSIVE_GROUPS) {
+    const present = group.filter((q) => QUESTIONS.includes(q));
+    if (present.length > 1) {
+      const keep = present[Math.floor(Math.random() * present.length)];
+      for (const q of present) {
+        if (q !== keep) excluded.add(q);
+      }
+    }
+  }
+
+  const arr = [];
+  for (let i = 0; i < QUESTIONS.length; i++) {
+    if (!excluded.has(QUESTIONS[i])) arr.push(i);
+  }
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -329,7 +349,7 @@ async function createRoom(rawName) {
       round: 1,
       step: 0,
       questionNum: 1,
-      questionOrder: buildQuestionOrder(QUESTIONS.length),
+      questionOrder: buildQuestionOrder(),
       players: {
         p1: {
           id: client.playerId,
@@ -574,7 +594,7 @@ async function playAgain() {
     current.round = (current.round || 1) + 1;
     current.step = 0;
     current.questionNum = 1;
-    current.questionOrder = buildQuestionOrder(QUESTIONS.length);
+    current.questionOrder = buildQuestionOrder();
     current.history = [];
     current.lastResult = null;
     current.scoreboardSubmitted = false;

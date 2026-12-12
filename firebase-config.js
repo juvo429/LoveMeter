@@ -2,11 +2,12 @@
 // See README.md for the 2-minute setup steps (Spark plan = 100% free, no card required).
 
 window.FIREBASE_CONFIG = {
-  apiKey: "PASTE_API_KEY",
-  authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
-  databaseURL: "https://PASTE_PROJECT_ID-default-rtdb.firebaseio.com",
-  projectId: "PASTE_PROJECT_ID",
-  storageBucket: "PASTE_PROJECT_ID.firebasestorage.app",
-  messagingSenderId: "PASTE_SENDER_ID",
-  appId: "PASTE_APP_ID"
+  apiKey: "AIzaSyBTZUTM1mpaskLNlVAvJo4vivBaK3MAS3o",
+  authDomain: "lovemeter-1e871.firebaseapp.com",
+  databaseURL: "https://lovemeter-1e871-default-rtdb.firebaseio.com",
+  projectId: "lovemeter-1e871",
+  storageBucket: "lovemeter-1e871.firebasestorage.app",
+  messagingSenderId: "889588074365",
+  appId: "1:889588074365:web:b10f1ba690d09ff6e2ee14",
+  measurementId: "G-C9Z1917WXJ"
 };

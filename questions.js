@@ -1,4 +1,4 @@
-// Questions for LoveMeter (62 total)
+// Questions for CompatibilityMeter (62 total)
 window.LOVEMETER_QUESTIONS = [
   "Could you accept you partner always having someone in their heart whom they could never be with?",
   "Could you accept your partner having a close opposite-sex best friend?",

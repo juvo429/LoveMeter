@@ -69,7 +69,7 @@ input:focus-visible {
 /* Home screen */
 .screen--home {
   min-height: 100dvh;
-  padding: 48px 24px 56px;
+  padding: 48px 24px 220px;
   justify-content: flex-start;
   gap: 20px;
   overflow: visible;

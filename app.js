@@ -4,6 +4,7 @@ import {
   ref,
   set,
   get,
+  remove,
   onValue,
   runTransaction,
   query,
@@ -180,12 +181,11 @@ function censorName(name) {
 }
 
 // --- Shared SVG helpers ---
-function renderBrand(variant = "sub") {
+function renderBrand(variant = "sub", clickable = false) {
   const archSize = variant === "home" ? [136, 50] : variant === "room" ? [96, 36] : [80, 30];
   const chevSize = variant === "home" ? [80, 36] : variant === "room" ? [56, 26] : [48, 22];
   const cls = variant === "home" ? "brand brand--home" : variant === "room" ? "brand brand--room" : "brand";
-  return `
-    <div class="${cls}">
+  const inner = `
       <svg class="brand__arch" aria-hidden="true" width="${archSize[0]}" height="${archSize[1]}" viewBox="0 0 96 36">
         <path d="M8 34C8 4 44 0 48 26C52 0 88 4 88 34" fill="none" stroke="#B0245F" stroke-width="5" stroke-linecap="round"></path>
       </svg>
@@ -193,8 +193,11 @@ function renderBrand(variant = "sub") {
       <svg class="brand__chev" aria-hidden="true" width="${chevSize[0]}" height="${chevSize[1]}" viewBox="0 0 64 30">
         <path d="M6 4L32 26L58 4" fill="none" stroke="#B0245F" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>
       </svg>
-    </div>
   `;
+  if (clickable) {
+    return `<button id="btn-brand-home" class="${cls} brand--clickable" type="button" aria-label="Back to Home" title="Back to Home">${inner}</button>`;
+  }
+  return `<div class="${cls}">${inner}</div>`;
 }
 
 function renderPinSvg() {
@@ -404,13 +407,21 @@ async function joinRoom(rawName, rawCode) {
 
   try {
     const roomRef = ref(db, `rooms/${code}`);
+    const existingSnap = await get(roomRef);
+    if (!existingSnap.exists()) {
+      setHomeError("Room not found. Double-check the code.");
+      return;
+    }
+
     let assignedSlot = null;
     let rejection = "";
 
     const tx = await runTransaction(roomRef, (current) => {
+      assignedSlot = null;
+      rejection = "";
+
       if (!current) {
-        rejection = "Room not found. Double-check the code.";
-        return; // abort
+        return current; // let Firebase fetch server state on initial optimistic null pass
       }
       const players = current.players || {};
       if (players.p1 && players.p1.id === client.playerId) {
@@ -446,8 +457,8 @@ async function joinRoom(rawName, rawCode) {
       return current;
     });
 
-    if (!tx.committed || !assignedSlot) {
-      setHomeError(rejection || "Could not join that room.");
+    if (!tx.committed || !tx.snapshot.exists() || !assignedSlot) {
+      setHomeError(rejection || "Room not found. Double-check the code.");
       return;
     }
 
@@ -615,6 +626,18 @@ async function playAgain() {
   });
 }
 
+async function exitRoomToHome() {
+  const code = client.roomCode;
+  leaveRoomToHome();
+  if (db && code) {
+    try {
+      await remove(ref(db, `rooms/${code}`));
+    } catch (err) {
+      console.error("Failed to remove room:", err);
+    }
+  }
+}
+
 function leaveRoomToHome(errorText = "") {
   detachListeners();
   clearSession();
@@ -732,10 +755,17 @@ function renderRoom(room) {
           <p class="room-note-desktop">The game starts automatically when you are both in.</p>
         </div>
       </div>
-      <p class="room-note-mobile">The game starts automatically when you are both in.</p>
+      <div class="room-footer">
+        <p class="room-note-mobile">The game starts automatically when you are both in.</p>
+        <button id="btn-room-back" class="btn-back" type="button">Back</button>
+      </div>
       <img class="mascot mascot--room" src="mascot.png" alt="Hand-drawn creature making a heart with its hands">
     </main>
   `;
+
+  document.getElementById("btn-room-back").addEventListener("click", () => {
+    exitRoomToHome();
+  });
 
   document.getElementById("btn-copy").addEventListener("click", async () => {
     try {
@@ -779,7 +809,7 @@ function renderInfo(room) {
 
     appEl.innerHTML = `
       <main class="screen screen--info">
-        ${renderBrand("sub")}
+        ${renderBrand("sub", true)}
         <div id="info-track-host">
           ${renderTrack({ step, p1Name, p2Name, mode: "info", animateSlide: true })}
         </div>
@@ -806,6 +836,9 @@ function renderInfo(room) {
 
     document.getElementById("btn-info-next").addEventListener("click", () => {
       markInfoReady();
+    });
+    document.getElementById("btn-brand-home").addEventListener("click", () => {
+      exitRoomToHome();
     });
 
     if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
@@ -861,7 +894,7 @@ function renderQuestion(room) {
     client.renderedView = "no-questions";
     appEl.innerHTML = `
       <main class="screen screen--game">
-        ${renderBrand("sub")}
+        ${renderBrand("sub", true)}
         ${renderTrack({ step, p1Name, p2Name, mode: "game" })}
         <div class="question-card">
           <h2>No questions loaded yet.</h2>
@@ -872,7 +905,8 @@ function renderQuestion(room) {
         <button id="btn-back-home" class="btn-home-outline" type="button">Home</button>
       </main>
     `;
-    document.getElementById("btn-back-home").addEventListener("click", () => leaveRoomToHome());
+    document.getElementById("btn-brand-home").addEventListener("click", () => exitRoomToHome());
+    document.getElementById("btn-back-home").addEventListener("click", () => exitRoomToHome());
     return;
   }
 
@@ -883,7 +917,7 @@ function renderQuestion(room) {
   client.renderedView = `playing-${key}`;
   appEl.innerHTML = `
     <main class="screen screen--game">
-      ${renderBrand("sub")}
+      ${renderBrand("sub", true)}
       ${renderTrack({ step, p1Name, p2Name, mode: "game" })}
       <div class="question-card">
         <h2>${escapeHtml(questionText)}</h2>
@@ -906,6 +940,10 @@ function renderQuestion(room) {
       </div>
     </main>
   `;
+
+  document.getElementById("btn-brand-home").addEventListener("click", () => {
+    exitRoomToHome();
+  });
 
   if (!myReady) {
     document.getElementById("btn-yes").addEventListener("click", () => {
@@ -950,7 +988,7 @@ function renderReveal(room) {
 
   appEl.innerHTML = `
     <main class="screen screen--reveal">
-      ${renderBrand("sub")}
+      ${renderBrand("sub", true)}
       ${renderTrack({ step: res.newStep, p1Name, p2Name, mode: "game" })}
       ${iconSvg}
       ${detailHtml}
@@ -967,6 +1005,9 @@ function renderReveal(room) {
 
   document.getElementById("btn-next").addEventListener("click", () => {
     markNextReady();
+  });
+  document.getElementById("btn-brand-home").addEventListener("click", () => {
+    exitRoomToHome();
   });
 }
 
@@ -1036,7 +1077,7 @@ function renderCompletion(room) {
   client.renderedView = `complete-${roundKey}`;
   appEl.innerHTML = `
     <main class="screen screen--complete">
-      ${renderBrand("sub")}
+      ${renderBrand("sub", true)}
       <div class="complete-hero">
         <svg class="complete-heart" aria-hidden="true" viewBox="0 0 24 24">
           <path d="M12 21C5 16 2 12.5 2 8.5C2 5.4 4.4 3 7.3 3C9.3 3 11.1 4.1 12 5.8C12.9 4.1 14.7 3 16.7 3C19.6 3 22 5.4 22 8.5C22 12.5 19 16 12 21Z" fill="#F7A8C7" stroke="#B0245F" stroke-width="1"></path>
@@ -1119,6 +1160,9 @@ function renderCompletion(room) {
     });
   }
 
+  document.getElementById("btn-brand-home").addEventListener("click", () => {
+    leaveRoomToHome();
+  });
   document.getElementById("btn-play-again").addEventListener("click", () => {
     playAgain();
   });

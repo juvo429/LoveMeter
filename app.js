@@ -175,9 +175,7 @@ function normalizeOrder(raw) {
 }
 
 function censorName(name) {
-  const s = String(name || "").trim();
-  if (!s) return "**";
-  return "*".repeat(Math.max(s.length - 2, 1)) + s.slice(-2);
+  return String(name || "").trim() || "Unknown";
 }
 
 // --- Shared SVG helpers ---
@@ -189,7 +187,7 @@ function renderBrand(variant = "sub", clickable = false) {
       <svg class="brand__arch" aria-hidden="true" width="${archSize[0]}" height="${archSize[1]}" viewBox="0 0 96 36">
         <path d="M8 34C8 4 44 0 48 26C52 0 88 4 88 34" fill="none" stroke="#B0245F" stroke-width="5" stroke-linecap="round"></path>
       </svg>
-      <h1 class="brand__title">CompatibilityMeter</h1>
+      <h1 class="brand__title">LoveMeter</h1>
       <svg class="brand__chev" aria-hidden="true" width="${chevSize[0]}" height="${chevSize[1]}" viewBox="0 0 64 30">
         <path d="M6 4L32 26L58 4" fill="none" stroke="#B0245F" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"></path>
       </svg>
@@ -712,7 +710,7 @@ function renderHome() {
         <p id="home-error" class="error-msg" ${client.homeError ? "" : "hidden"}>${escapeHtml(client.homeError)}</p>
       </div>
       <section class="scoreboard-box scoreboard-box--home" aria-labelledby="home-scoreboard-title">
-        <h3 id="home-scoreboard-title">CompatibilityMeter Scoreboard</h3>
+        <h3 id="home-scoreboard-title">LoveMeter Scoreboard</h3>
         <p class="scoreboard-home-hint">Scroll down to see the couples who made it!</p>
         <div id="home-scoreboard-list" class="scoreboard-list">
           ${buildHomeScoreboardRowsHtml()}

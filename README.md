@@ -1,4 +1,4 @@
-# CompatibilityMeter
+# LoveMeter
 
 Two-player realtime compatibility game using 15 hearts, **100% free** on **Firebase Realtime Database (Spark plan)** + **Vercel (Hobby plan)**.
 
